@@ -1,0 +1,24 @@
+name = "PolynomialPositivity"
+version = "0.1.0"
+keywords = ["math"]
+defaultTargets = ["PolynomialPositivity"]
+
+[leanOptions]
+pp.unicode.fun = true # pretty-prints `fun a ↦ b`
+relaxedAutoImplicit = false
+maxSynthPendingDepth = 3
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.35.0"
+
+# Mathlib's linter set for our own files; no Mathlib copyright header in this repository.
+[[lean_lib]]
+name = "PolynomialPositivity"
+leanOptions = { weak.linter.mathlibStandardSet = true, weak.linter.style.header = false }
+
+# Third-party code (two-counter machines), see third_party/lambda-computability/README.md.
+[[lean_lib]]
+name = "Start"
+srcDir = "third_party/lambda-computability"
