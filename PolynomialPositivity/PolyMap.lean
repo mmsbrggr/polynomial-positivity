@@ -6,9 +6,10 @@ public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 # Polynomial maps over the integers
 
 General operations on integer polynomial maps `G : σ → MvPolynomial σ ℤ` used across the
-development (Section 4 of the paper):
+development:
 
 * `polyOrbit`: the orbit `X(n) = G^n(X(0))` of an integer point;
+* `PolyLoopHalts`: halting of a loop `while (guard X) X := G(X)`;
 * `diffMap`, `diffStart`: adding a coordinate `D' = G_j - G_i` for Positivity;
 * `renameMap`: renaming variables along a bijection `σ ≃ τ`;
 * `sq_sum_monomial_coeff_mem`: if every monomial in a sum is uniquely tagged with exponent `2` on
@@ -27,6 +28,36 @@ noncomputable def polyOrbit {σ : Type} (G : σ → MvPolynomial σ ℤ) (x : σ
 theorem polyOrbit_succ {σ : Type} (G : σ → MvPolynomial σ ℤ) (x : σ → ℤ) (n : ℕ) (v : σ) :
     polyOrbit G x (n + 1) v = MvPolynomial.eval (polyOrbit G x n) (G v) := by
   simp only [polyOrbit, Function.iterate_succ_apply']
+
+/-- Halting of the loop `while (guard X) X := G(X)`: the loop halts on `x` if either `guard x`
+already fails, or `guard x` holds and the loop halts after one iteration `X := G(X)`. -/
+inductive PolyLoopHalts {σ : Type} (G : σ → MvPolynomial σ ℤ) (guard : (σ → ℤ) → Prop) :
+    (σ → ℤ) → Prop
+  /-- The guard fails, so the loop exits immediately. -/
+  | stop {x} : ¬ guard x → PolyLoopHalts G guard x
+  /-- The guard holds, so the loop executes one iteration and continues. -/
+  | step {x} : guard x → PolyLoopHalts G guard (fun v => MvPolynomial.eval x (G v)) →
+      PolyLoopHalts G guard x
+
+/-- The loop `while (guard X) X := G(X)` halts on `x` iff the guard fails after some number of
+iterations of `G`. -/
+theorem polyLoopHalts_iff {σ : Type} (G : σ → MvPolynomial σ ℤ) (guard : (σ → ℤ) → Prop)
+    (x : σ → ℤ) :
+    PolyLoopHalts G guard x ↔ ∃ n, ¬ guard (polyOrbit G x n) := by
+  constructor
+  · intro h
+    induction h with
+    | stop hng => exact ⟨0, hng⟩
+    | step _ _ ih =>
+      obtain ⟨n, hn⟩ := ih
+      exact ⟨n + 1, by simpa [polyOrbit, Function.iterate_succ_apply] using hn⟩
+  · rintro ⟨n, hn⟩
+    induction n generalizing x with
+    | zero => exact .stop hn
+    | succ n ih =>
+      by_cases hg : guard x
+      · exact .step hg (ih _ (by simpa [polyOrbit, Function.iterate_succ_apply] using hn))
+      · exact .stop hg
 
 /-- The polynomial map `G` extended by one coordinate `none` with update `G j - G i`. -/
 noncomputable def diffMap {σ : Type} (G : σ → MvPolynomial σ ℤ) (i j : σ) :
@@ -71,6 +102,28 @@ theorem polyOrbit_diffMap_none {σ : Type} (G : σ → MvPolynomial σ ℤ) (x :
   cases n with
   | zero => rfl
   | succ n => exact polyOrbit_diffMap_none_succ G x _ i j n
+
+/-- Regardless of the initial value of the added coordinate, `diffMap G i j` has nonnegative added
+coordinate for all sufficiently large `n` iff `x_i(n) ≤ x_j(n)` for all sufficiently large `n`. -/
+theorem eventually_nonneg_polyOrbit_diffMap_iff {σ : Type} (G : σ → MvPolynomial σ ℤ)
+    (x : σ → ℤ) (w : ℤ) (i j : σ) :
+    (∃ N, ∀ n, N ≤ n → 0 ≤ polyOrbit (diffMap G i j) (diffStart x w) n none) ↔
+      ∃ N, ∀ n, N ≤ n → polyOrbit G x n i ≤ polyOrbit G x n j := by
+  constructor
+  · rintro ⟨N, hN⟩
+    refine ⟨N + 1, fun n hn => ?_⟩
+    cases n with
+    | zero => omega
+    | succ m =>
+      have h := hN (m + 1) (by omega)
+      rwa [polyOrbit_diffMap_none_succ, sub_nonneg] at h
+  · rintro ⟨N, hN⟩
+    refine ⟨N + 1, fun n hn => ?_⟩
+    cases n with
+    | zero => omega
+    | succ m =>
+      rw [polyOrbit_diffMap_none_succ, sub_nonneg]
+      exact hN (m + 1) (by omega)
 
 theorem diffMap_isHomogeneous {σ : Type} {G : σ → MvPolynomial σ ℤ} {i j : σ} {d : ℕ}
     (hG : ∀ v, (G v).IsHomogeneous d) (w : Option σ) :

@@ -7,19 +7,19 @@ public import PolynomialPositivity.Machine
 /-!
 # The max-plus counter machine, invariant, and simulation
 
-This file formalizes Sections 3.2, 3.3, and Theorem 8 of Section 4 of the paper for a normal-form
-counter program `P : Prog Λ`:
+This file formalizes the map of a machine, the simulation with errors, and the simulation by a
+polynomial map, for a normal-form counter program `P : Prog Λ`:
 
-* `Var Λ` and `Prog.maxPlusMap` (**Definition 6**): the max-plus map `F` on ruler `Z`, counters
-  `C 0`, `C 1`, and locations `T q` (`q : Λ`), encoding counter values `v_r` as
+* `Var Λ` and `Prog.maxPlusMap` (**the map of a machine**): the max-plus map `F` on ruler `Z`,
+  counters `C 0`, `C 1`, and locations `T q` (`q : Λ`), encoding counter values `v_r` as
   `κ_r = z - c_r = 2 v_r` and locations by positions `σ_q = t_q - z`.
 * `Prog.poly`, `Prog.poly_totalDegree_le`, `Prog.poly_coeff_mem`: the polynomial lift `G` of
   `P.maxPlusMap` on `Option (Var Λ)` (`none` is the unit `b`), with total degree at most `12` and
   all coefficients in `{0, 1, 2}`.
-* `Prog.Invariant`, `Prog.invariant_pseudoOrbit` (**Proposition 7**): the simulation invariant for
-  every pseudo-orbit with total error `0 ≤ E < 1 / 7`.
-* `Prog.startNat`, `Prog.loc_eq_iff`, `Prog.Z_ne_T` (**Theorem 8**): instantiation with
-  `m = max |Λ| 2`, base `B = m^20`, and `E = 1 / 10`.
+* `Prog.Invariant`, `Prog.invariant_pseudoOrbit` (**simulation with errors**): the simulation
+  invariant for every pseudo-orbit with total error `0 ≤ E < 1 / 7`.
+* `Prog.startNat`, `Prog.loc_eq_iff`, `Prog.Z_ne_T` (**simulation by a polynomial map**):
+  instantiation with `m = max |Λ| 2`, base `B = m^20`, and `E = 1 / 10`.
 -/
 
 @[expose] public section
@@ -94,7 +94,7 @@ namespace Prog
 
 variable {Λ : Type} [Fintype Λ] [DecidableEq Λ]
 
-/-! ## Definition 6: the max-plus map of a program -/
+/-! ## The max-plus map of a program -/
 
 /-- The pacing constant `d ∈ {0, 2}`: `0` when the coordinate is held back, `2` otherwise. -/
 def paceConst (hold : Bool) : ℕ :=
@@ -162,7 +162,7 @@ theorem incomingTerm_inj (P : Prog Λ) (p : Λ) (q₁ q₂ : Λ) (t : Term (Var 
   rw [e1] at e2
   exact Var.T.inj (Option.some.inj e2)
 
-/-- The max-plus map `F` of a counter program `P` (Definition 6). -/
+/-- The max-plus map `F` of a counter program `P`. -/
 def maxPlusMap (P : Prog Λ) : Map (Var Λ) where
   terms
     | .Z => Finset.univ.image P.termZ
@@ -223,12 +223,12 @@ theorem polyOrbit_poly_natCast (P : Prog Λ) (x : Option (Var Λ) → ℕ) (n : 
     rw [polyOrbit_succ, eval_poly, h, Function.iterate_succ_apply']
     exact (P.maxPlusMap.map_lift (Nat.castRingHom ℤ) _ w).symm
 
-/-- Every coordinate of `P.poly` has total degree at most `12` (Theorem 8). -/
+/-- Every coordinate of `P.poly` has total degree at most `12`. -/
 theorem poly_totalDegree_le (P : Prog Λ) (w : Option (Var Λ)) :
     (P.poly w).totalDegree ≤ 12 :=
   P.maxPlusMap.poly_totalDegree_le (d := 6) (by omega) P.maxPlusMap_deg_le w
 
-/-- Every coefficient of every coordinate of `P.poly` lies in `{0, 1, 2}` (Theorem 8). -/
+/-- Every coefficient of every coordinate of `P.poly` lies in `{0, 1, 2}`. -/
 theorem poly_coeff_mem (P : Prog Λ) (w : Option (Var Λ)) (d : Option (Var Λ) →₀ ℕ) :
     (P.poly w).coeff d ∈ ({0, 1, 2} : Set ℤ) := by
   have hT_monom : ∀ (k : ℕ) (v : Var Λ) (_ : ∀ q, v ≠ .T q) (q p : Λ),
@@ -305,7 +305,7 @@ theorem poly_coeff_mem (P : Prog Λ) (w : Option (Var Λ)) (d : Option (Var Λ) 
         · obtain rfl := Option.some.inj ht; exact hT_monom 3 (.C r) (by simp) q p'
         · obtain rfl := Option.some.inj ht; exact hT_monom 2 .Z (by simp) q p'
 
-/-! ## Proposition 7: the simulation invariant (`E < 1 / 7`) -/
+/-! ## Simulation with errors: the invariant (`E < 1 / 7`) -/
 
 omit [Fintype Λ] [DecidableEq Λ] in
 theorem not_isTestTarget_of_constZ_zero {P : Prog Λ} (hNF : P.NF) {q : Λ}
@@ -350,7 +350,7 @@ theorem two_mul_val_step (P : Prog Λ) (cfg : Config Λ)
   · simp [Prog.step, hI, constZ, constC, paceConst, PInstr.holdsZ, PInstr.holdsC]
   · simp [Prog.step, hI, constZ, constC, paceConst, PInstr.holdsZ, PInstr.holdsC]
 
-/-- The simulation invariant of Proposition 7 for total error budget `E < 1 / 7` and running error
+/-- The invariant of the simulation with errors for total error budget `E < 1 / 7` and running error
 sum `En = ε_0 + … + ε_{n-1} ≤ E`:
 
 1. (counters) `|κ_r - 2 v_r| ≤ En`, where `κ_r = z - c_r`;
@@ -358,8 +358,8 @@ sum `En = ε_0 + … + ε_{n-1} ≤ E`:
 3. (readout) for every non-test-target `p`, position `σ_p = t_p - z` is at least `1 - E` if `p`
    is current, and at most `-(1 - 7 E)` otherwise. -/
 structure Invariant (P : Prog Λ) (E En : ℝ) (cfg : Config Λ) (x : Var Λ → WithBot ℝ) : Prop where
-  /-- Ruler `z`, counter lengths `c_r`, location lengths `t_q` satisfy items 1–3 of
-  Proposition 7. -/
+  /-- Ruler `z`, counter lengths `c_r`, location lengths `t_q` satisfy items 1–3 of the
+  simulation with errors. -/
   state : ∃ z : ℝ, x .Z = (z : WithBot ℝ) ∧
     (∀ r, ∃ c : ℝ, x (.C r) = (c : WithBot ℝ) ∧ |(z - c) - 2 * (cfg.val r : ℝ)| ≤ En) ∧
     (∃ t : ℝ, x (.T cfg.loc) = (t : WithBot ℝ) ∧
@@ -498,7 +498,8 @@ theorem Invariant.eval_incoming_le_of_ne {P : Prog Λ} {E En : ℝ} {cfg : Confi
         _ ≤ ((3 + z + 2 * t - 2 * g + En : ℝ) : WithBot ℝ) := by
             rw [WithBot.coe_le_coe]; linarith
 
-/-- One step of Proposition 7: any pseudo-step with `En + ε ≤ E < 1 / 7` preserves `Invariant`. -/
+/-- One step of the simulation with errors: any pseudo-step with `En + ε ≤ E < 1 / 7` preserves
+`Invariant`. -/
 theorem Invariant.step {P : Prog Λ} {E En ε : ℝ} {cfg : Config Λ} {x x' : Var Λ → WithBot ℝ}
     (hNF : P.NF) (hE : E < 1 / 7) (hEn : 0 ≤ En) (hε : 0 ≤ ε) (hsum : En + ε ≤ E)
     (hsafe : ∀ r next, P.instr cfg.loc = .sub r next → 1 ≤ cfg.val r)
@@ -706,8 +707,9 @@ theorem Invariant.step {P : Prog Λ} {E En ε : ℝ} {cfg : Config Λ} {x x' : V
         exact hq0_le.trans (WithBot.coe_le_coe.2 (by linarith))
       · exact (hfar q hqq0 hq).trans (WithBot.coe_le_coe.2 (by linarith))
 
-/-- Start point of Definition 6 for configuration `(q; v_0, v_1)` with `N = 2 max(v_0, v_1) + 1`:
-`z = N`, `c_r = N - 2 v_r`, `t_q = N + 1`, and `t_p = N - 1` for `p ≠ q`. -/
+/-- Start point of the map of a machine for configuration `(q; v_0, v_1)` with
+`N = 2 max(v_0, v_1) + 1`: `z = N`, `c_r = N - 2 v_r`, `t_q = N + 1`, and `t_p = N - 1` for
+`p ≠ q`. -/
 noncomputable def maxPlusStart (cfg : Config Λ) : Var Λ → WithBot ℝ
   | .Z => (((2 * max (cfg.val 0) (cfg.val 1) + 1 : ℕ) : ℝ) : WithBot ℝ)
   | .C r => (((2 * max (cfg.val 0) (cfg.val 1) + 1 - 2 * cfg.val r : ℕ) : ℝ) : WithBot ℝ)
@@ -739,7 +741,7 @@ theorem invariant_start (P : Prog Λ) {E : ℝ} (hE0 : 0 ≤ E) (cfg : Config Λ
   · simp only [maxPlusStart, ite_eq_right hp, WithBot.coe_le_coe]
     push_cast; linarith
 
-/-- **Proposition 7 (simulation with errors):** along any safe run of a normal-form program `P`,
+/-- **Simulation with errors:** along any safe run of a normal-form program `P`,
 every pseudo-orbit of `P.maxPlusMap` from `maxPlusStart cfg` with total error `0 ≤ E < 1 / 7`
 satisfies `P.Invariant` at every step `n`. -/
 theorem invariant_pseudoOrbit {P : Prog Λ} (hNF : P.NF) (cfg : Config Λ)
@@ -759,8 +761,8 @@ theorem invariant_pseudoOrbit {P : Prog Λ} (hNF : P.NF) (cfg : Config Λ)
     exact ih.step hNF hE hEn (hbud.1 n) hsum (hsafe n) (horb n)
 
 omit [Fintype Λ] [DecidableEq Λ] in
-/-- Readout consequence of Proposition 7: for every non-test-target `p`, `cfg.loc = p` iff
-`z < t_p`, and `cfg.loc ≠ p` iff `t_p < z`. -/
+/-- Readout consequence of the simulation with errors: for every non-test-target `p`,
+`cfg.loc = p` iff `z < t_p`, and `cfg.loc ≠ p` iff `t_p < z`. -/
 theorem Invariant.lt_iff {P : Prog Λ} {E En : ℝ} {cfg : Config Λ} {x : Var Λ → WithBot ℝ}
     (hE : E < 1 / 7) (h : P.Invariant E En cfg x) {p : Λ} (hp : ¬ P.IsTestTarget p) :
     (cfg.loc = p ↔ x .Z < x (.T p)) ∧ (cfg.loc ≠ p ↔ x (.T p) < x .Z) := by
@@ -780,13 +782,13 @@ theorem Invariant.lt_iff {P : Prog Λ} {E En : ℝ} {cfg : Config Λ} {x : Var �
   · intro heq
     exact not_lt.mpr (hgt_of_eq heq).le hlt
 
-/-! ## Theorem 8: instantiation with `m = max |Λ| 2` and base `B = m^20` -/
+/-! ## Simulation by a polynomial map: instantiation with `m = max |Λ| 2` and base `B = m^20` -/
 
-/-- The bound `m = max |Λ| 2` on the number of terms per coordinate (Theorem 8). -/
+/-- The bound `m = max |Λ| 2` on the number of terms per coordinate. -/
 def maxTerms (Λ : Type) [Fintype Λ] : ℕ :=
   max (Fintype.card Λ) 2
 
-/-- The base `B = m^20` of Theorem 8. -/
+/-- The base `B = m^20` of the simulation by a polynomial map. -/
 def base (Λ : Type) [Fintype Λ] : ℕ :=
   maxTerms Λ ^ 20
 
@@ -802,9 +804,9 @@ omit [DecidableEq Λ] in
 theorem two_le_base : 2 ≤ base Λ :=
   two_le_maxTerms.trans (Nat.le_self_pow (by norm_num) _)
 
-/-- Positive integer start point of Theorem 8 for configuration `(q; v_0, v_1)` with
-`B = m^20` and `N = 2 max(v_0, v_1) + 1`: `b = B`, `Z = B^N`, `C_r = B^(N - 2 v_r)`,
-`T_q = B^(N + 1)`, and `T_p = B^(N - 1)` for `p ≠ q`. -/
+/-- Positive integer start point of the simulation by a polynomial map for configuration
+`(q; v_0, v_1)` with `B = m^20` and `N = 2 max(v_0, v_1) + 1`: `b = B`, `Z = B^N`,
+`C_r = B^(N - 2 v_r)`, `T_q = B^(N + 1)`, and `T_p = B^(N - 1)` for `p ≠ q`. -/
 def startNat (cfg : Config Λ) : Option (Var Λ) → ℕ
   | none => base Λ
   | some .Z => base Λ ^ (2 * max (cfg.val 0) (cfg.val 1) + 1)
@@ -854,7 +856,7 @@ theorem Z_pos {P : Prog Λ} (hNF : P.NF) (cfg : Config Λ)
   rw [h0', Nat.cast_zero, length_zero] at hz
   exact WithBot.bot_ne_coe hz
 
-/-- **Theorem 8 (simulation for a counter program):** for every non-test-target `p` and every `n`,
+/-- **Simulation by a polynomial map:** for every non-test-target `p` and every `n`,
 the program is at `p` after `n` steps iff `Z(n) < T_p(n)` along the lifted orbit. -/
 theorem loc_eq_iff {P : Prog Λ} (hNF : P.NF) (cfg : Config Λ)
     (hsafe : ∀ n r next, P.instr (P.run cfg n).loc = .sub r next → 1 ≤ (P.run cfg n).val r)
@@ -867,8 +869,8 @@ theorem loc_eq_iff {P : Prog Λ} (hNF : P.NF) (cfg : Config Λ)
   rw [length_lt_iff two_le_base n (Nat.cast_nonneg _) (Nat.cast_nonneg _)]
   exact_mod_cast Iff.rfl
 
-/-- **Theorem 8 (separation):** along the lifted orbit, `Z(n) ≠ T_p(n)` for every non-test-target
-`p` and every `n`. -/
+/-- **Simulation by a polynomial map (separation):** along the lifted orbit, `Z(n) ≠ T_p(n)` for
+every non-test-target `p` and every `n`. -/
 theorem Z_ne_T {P : Prog Λ} (hNF : P.NF) (cfg : Config Λ)
     (hsafe : ∀ n r next, P.instr (P.run cfg n).loc = .sub r next → 1 ≤ (P.run cfg n).val r)
     (n : ℕ) {p : Λ} (hp : ¬ P.IsTestTarget p) :

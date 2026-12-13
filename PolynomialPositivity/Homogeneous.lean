@@ -5,7 +5,7 @@ public import PolynomialPositivity.MaxPlusMachine
 /-!
 # Homogeneous degree-12 polynomial maps
 
-This file formalizes the "Homogeneous maps" variant in Section 4 of the paper. Storing the unit as
+This file formalizes the "Homogeneous maps" variant of the paper. Storing the unit as
 the ratio `b = Z / U` with an extra coordinate `U` turns the lifted map `G` into a homogeneous
 polynomial map `H` of degree `12` with coefficients in `{0, 1, 2}`:
 
@@ -16,7 +16,7 @@ polynomial map `H` of degree `12` with coefficients in `{0, 1, 2}`:
   positive factor `k` at every step, with `Z = b · U`.
 * Machine-level simulation and positivity equivalences (`Machine.hom_halts_iff`,
   `Machine.hom_not_halts_iff_forall_pos`, `Machine.hom_not_halts_iff_forall_nonneg`,
-  `Machine.hom_halts_iff_eventually`).
+  `Machine.hom_halts_iff_eventually`, `Machine.hom_halts_iff_eventually_le`).
 -/
 
 @[expose] public section
@@ -79,7 +79,7 @@ def contrib (P : Prog Λ) (x : HomVar Λ → R) (q p : Λ) : R :=
       (if q0 = p then x .Z ^ 3 * x (.C r) * x (.T q) ^ 2 else 0) +
         (if q1 = p then x .U * x .Z ^ 3 * x (.T q) ^ 2 else 0)
 
-/-- The homogeneous degree-6 pre-squaring map `Φ` of Section 4:
+/-- The homogeneous degree-6 pre-squaring map `Φ` of the homogeneous variant:
 `Φ_Y = U^3 L_Y(X, Z / U)` and `Φ_U = (U / Z) Φ_Z`. -/
 def Φ (P : Prog Λ) (x : HomVar Λ → R) : HomVar Λ → R
   | .Z => x .Z * x .U * P.MZ x
@@ -87,7 +87,7 @@ def Φ (P : Prog Λ) (x : HomVar Λ → R) : HomVar Λ → R
   | .C r => x .U * x (.C r) * P.MC x r
   | .T p => ∑ q, P.contrib x q p
 
-/-- The homogeneous degree-12 map `H = ((Φ_Y^2)_Y, Φ_U^2)` of Section 4. -/
+/-- The homogeneous degree-12 map `H = ((Φ_Y^2)_Y, Φ_U^2)`. -/
 def H (P : Prog Λ) (x : HomVar Λ → R) (v : HomVar Λ) : R :=
   P.Φ x v ^ 2
 
@@ -272,7 +272,7 @@ theorem homPoly_coeff_mem {P : Prog Λ} (hNF : P.NF) (v : HomVar Λ) (d : HomVar
 
 /-! ## Orbit bridge from the lifted map `G` to the homogeneous map `H` -/
 
-/-- Start point for the homogeneous map `H` (Section 4): agrees with `startNat cfg` on `Var Λ`
+/-- Start point for the homogeneous map `H`: agrees with `startNat cfg` on `Var Λ`
 and sets `U = Z(0) / B = B^(N - 1)`. -/
 def homStartNat (cfg : Config Λ) : HomVar Λ → ℕ
   | .Z => base Λ ^ (2 * max (cfg.val 0) (cfg.val 1) + 1)
@@ -363,7 +363,7 @@ theorem Φ_eq_mul_liftStep {P : Prog Λ} (hNF : P.NF)
                   (xl none ^ 2 * (xl (some .Z) * xl (some (.T q)) * xl (some (.T q)))) := by ring
           · simp [h0, h1]
 
-/-- **Homogeneous orbit bridge (Section 4):** at every step `n`, the homogeneous orbit of `P.H`
+/-- **Homogeneous orbit bridge:** at every step `n`, the homogeneous orbit of `P.H`
 from `homStartNat cfg` agrees with the lifted orbit of `P.maxPlusMap.lift` from `startNat cfg` on
 all machine coordinates up to a common positive factor `k`, and satisfies `Z = b · U`. -/
 theorem hom_orbit_bridge {P : Prog Λ} (hNF : P.NF) (cfg : Config Λ)
@@ -539,6 +539,14 @@ theorem hom_halts_iff_eventually (M : Machine Q) (c : Config Q) {h : Q}
       (M.compile_run_halt c ((hh h).mpr rfl) hk j)
   · rintro ⟨N, hN⟩
     exact (M.hom_halts_iff c hh).mpr ⟨N, hN N le_rfl⟩
+
+/-- Nonnegative eventual halting equivalence for the homogeneous degree-12 map. -/
+theorem hom_halts_iff_eventually_le (M : Machine Q) (c : Config Q) {h : Q}
+    (hh : ∀ q, M.instr q = .halt ↔ q = h) :
+    M.Halts c ↔ ∃ N, ∀ n, N ≤ n → M.homOrbit c n .Z ≤ M.homOrbit c n (.T (.main h)) := by
+  rw [M.hom_halts_iff_eventually c hh]
+  refine exists_congr fun N => forall₂_congr fun n _ => ?_
+  exact (le_iff_lt_or_eq.trans (or_iff_left (M.homOrbit_ne c n h))).symm
 
 end Machine
 

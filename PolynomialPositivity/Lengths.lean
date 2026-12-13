@@ -7,17 +7,17 @@ public import Mathlib.Tactic.Positivity.Finset
 /-!
 # The Lengths Lemma, pseudo-orbits, and stretching
 
-This file formalizes the rest of Section 2 of the paper, independently of counter machines:
+This file formalizes lengths and pseudo-orbits, independently of counter machines:
 
 * `length B n`: the step-`n` length `ℓ_n(A) = log(A) / (2^n · log B)` in `WithBot ℝ` (sending
   `A ≤ 0` to `⊥`, i.e., `-∞`).
-* `length_sq` and `length_sum_bounds` (**Lemma 3**, the Lengths Lemma): squaring preserves length
+* `length_sq` and `length_sum_bounds` (the **lengths lemma**): squaring preserves length
   under the squared unit, and the length of a sum of at most `m` nonnegative numbers lies between
   their maximum and their maximum plus `log_B(m) / 2^n`.
-* `PseudoStep`, `PseudoOrbit`, `ErrorBudget`, `lengths_lemma`, `sum_stepErr_lt` (**inequality (1)**
-  and pseudo-orbits): the lengths of the orbit of the lift `G = F.lift` form a pseudo-orbit of `F`
-  with step errors `ε_n = log_B(m) / 2^n` and partial sums `< 2 log_B(m)`.
-* `stretchMap`, `stretch_length_gt_one` (**Example 5**, stretching): `F(x) = max(2x, 0)` has exact
+* `PseudoStep`, `PseudoOrbit`, `ErrorBudget`, `lengths_lemma`, `sum_stepErr_lt` (**pseudo-orbits**
+  and the lengths of the lift): the lengths of the orbit of the lift `G = F.lift` form a
+  pseudo-orbit of `F` with step errors `ε_n = log_B(m) / 2^n` and partial sums `< 2 log_B(m)`.
+* `stretchMap`, `stretch_length_gt_one` (the **stretching example**): `F(x) = max(2x, 0)` has exact
   orbit `0` from `0`, while its lift `X' = (X^2 + 1)^2` from `X = 1` reaches length `> 1` for every
   base `B ≥ 2`.
 -/
@@ -58,7 +58,7 @@ theorem PseudoStep.le_coe {F : Map σ} {ε : ℝ} {x x' : σ → WithBot ℝ}
     _ ≤ (u : WithBot ℝ) + (ε : WithBot ℝ) := add_le_add hu le_rfl
     _ = ((u + ε : ℝ) : WithBot ℝ) := (WithBot.coe_add u ε).symm
 
-/-- A pseudo-orbit of `F` with errors `ε : ℕ → ℝ` (Section 2, inequality (1)). -/
+/-- A pseudo-orbit of `F` with errors `ε : ℕ → ℝ`. -/
 def PseudoOrbit (F : Map σ) (ε : ℕ → ℝ) (x : ℕ → σ → WithBot ℝ) : Prop :=
   ∀ n, PseudoStep F (ε n) (x n) (x (n + 1))
 
@@ -138,7 +138,7 @@ theorem length_list_prod (B n : ℕ) (l : List ℝ) (hl : ∀ r ∈ l, 0 ≤ r) 
     rw [List.prod_cons, List.map_cons, List.sum_cons,
       length_mul B n ha (List.prod_nonneg has), ih has]
 
-/-- **Lengths Lemma (squaring, Lemma 3):** squaring a nonnegative number does not change its length
+/-- **Lengths lemma (squaring):** squaring a nonnegative number does not change its length
 when the unit is squared as well: `ℓ_{n+1}(A^2) = ℓ_n(A)`. -/
 theorem length_sq (B n : ℕ) {a : ℝ} (ha : 0 ≤ a) :
     length B (n + 1) (a ^ 2) = length B n a := by
@@ -186,7 +186,7 @@ theorem length_pow_zero {B : ℕ} (hB : 2 ≤ B) (k : ℕ) :
   congr 1
   simpa using lengthVal_unit_pow hB 0 k
 
-/-- **Lengths Lemma (sum, Lemma 3):** the length of a sum of at most `m` nonnegative reals lies
+/-- **Lengths lemma (sum):** the length of a sum of at most `m` nonnegative reals lies
 between their maximum length and their maximum length plus `log_B(m) / 2^n`. Combined with
 `length_sq`, this gives the two-sided bound for `ℓ_{n+1}((A_1 + … + A_m)^2)`. -/
 theorem length_sum_bounds {α : Type} {B m : ℕ} (hB : 2 ≤ B) (hm : 1 ≤ m)
@@ -243,7 +243,7 @@ theorem sum_inv_two_pow (n : ℕ) :
     rw [Finset.sum_range_succ, ih, pow_succ]
     ring
 
-/-- **Total error bound (Section 2):** every partial sum of the step errors `ε_k = log_B(m) / 2^k`
+/-- **Total error bound:** every partial sum of the step errors `ε_k = log_B(m) / 2^k`
 is strictly less than `2 log_B(m)`. -/
 theorem sum_stepErr_lt {m B : ℕ} (hm : 2 ≤ m) (hB : 2 ≤ B) (n : ℕ) :
     ∑ k ∈ Finset.range n, stepErr m B k < 2 * Real.log (m : ℝ) / Real.log (B : ℝ) := by
@@ -285,7 +285,7 @@ theorem two_log_div_log_pow_le {m B K : ℕ} (hm : 2 ≤ m) (hK : 1 ≤ K) (hB :
   rw [div_le_div_iff₀ hBpos hKpos]
   nlinarith
 
-/-! ## Orbit lengths as a pseudo-orbit (inequality (1)) -/
+/-! ## The lengths of the lift form a pseudo-orbit -/
 
 /-- Exact length of a lifted monomial `b^d · ∏_{j ∈ vars} X_j` when `b = B^(2^n)`. -/
 theorem length_evalLift {B n : ℕ} (hB : 2 ≤ B) {X : Option σ → ℕ}
@@ -309,7 +309,7 @@ theorem length_evalLift {B n : ℕ} (hB : 2 ≤ B) {X : Option σ → ℕ}
     length_list_prod B n _ hprod_nonneg, List.map_map]
   rfl
 
-/-- One step of inequality (1): if `F` has at most `m` terms per coordinate, `B ≥ 2`, and
+/-- One step of `lengths_lemma`: if `F` has at most `m` terms per coordinate, `B ≥ 2`, and
 `X none = B^(2^n)`, then the lengths after one step of `F.lift` satisfy
 `F_i(x(n)) ≤ x_i(n + 1) ≤ F_i(x(n)) + log_B(m) / 2^n`. -/
 theorem lengths_lemma_step (F : Map σ) {m B n : ℕ} (hB : 2 ≤ B) (hm : 1 ≤ m)
@@ -335,7 +335,7 @@ theorem lengths_lemma_step (F : Map σ) {m B n : ℕ} (hB : 2 ≤ B) (hm : 1 ≤
     exact Finset.sup_congr rfl fun t _ => length_evalLift hB hunit t
   rwa [hsup] at hb
 
-/-- **Inequality (1) (Section 2):** the lengths `x_i(n) = ℓ_n(X_i(n))` along the orbit of `F.lift`
+/-- **The lengths of the lift:** the lengths `x_i(n) = ℓ_n(X_i(n))` along the orbit of `F.lift`
 from any `X0 : Option σ → ℕ` with unit `X0 none = B ≥ 2` form a pseudo-orbit of `F` with errors
 `ε_n = log_B(m) / 2^n`. -/
 theorem lengths_lemma (F : Map σ) {m B : ℕ} (hB : 2 ≤ B) (hm : 1 ≤ m)
@@ -347,9 +347,9 @@ theorem lengths_lemma (F : Map σ) {m B : ℕ} (hB : 2 ≤ B) (hm : 1 ≤ m)
   have hstep := lengths_lemma_step F hB hm hcard hunit
   rwa [← Function.iterate_succ_apply' F.lift n X0] at hstep
 
-/-! ## Example 5: stretching (`F(x) = max(2x, 0)`, lift `X' = (X^2 + 1)^2`) -/
+/-! ## The stretching example (`F(x) = max(2x, 0)`, lift `X' = (X^2 + 1)^2`) -/
 
-/-- The one-variable max-plus map `F(x) = max(2x, 0)` of Example 5. -/
+/-- The one-variable max-plus map `F(x) = max(2x, 0)` of the stretching example. -/
 def stretchMap : Map Unit where
   terms _ := {⟨0, [(), ()]⟩, ⟨0, []⟩}
 
@@ -366,7 +366,7 @@ theorem stretchMap_lift {R : Type} [CommSemiring R] (X : Option Unit → R) :
   · simp [stretchMap, Map.lift, Map.liftStep, Finset.sum_pair hne, Term.evalLift, sq]
   · rfl
 
-/-- Start point `X(0) = 1`, `b(0) = B` for Example 5. -/
+/-- Start point `X(0) = 1`, `b(0) = B` for the stretching example. -/
 def stretchStart (B : ℕ) : Option Unit → ℕ
   | none => B
   | some () => 1
@@ -410,7 +410,7 @@ theorem stretch_exceeds_unit (B : ℕ) :
     _ = 4 ^ (4 ^ B) := hpow_eq
     _ ≤ (stretchMap.lift)^[B + 1] (stretchStart B) (some ()) := hlb B
 
-/-- **Example 5 (stretching):** for `F(x) = max(2x, 0)` lifted to `X' = (X^2 + 1)^2` from `X = 1`,
+/-- **Stretching example:** for `F(x) = max(2x, 0)` lifted to `X' = (X^2 + 1)^2` from `X = 1`,
 the length `x(n)` exceeds `1` at some step for every base `B ≥ 2`, although the exact max-plus
 orbit stays at `0`. -/
 theorem stretch_length_gt_one {B : ℕ} (hB : 2 ≤ B) :

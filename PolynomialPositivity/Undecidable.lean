@@ -1,17 +1,20 @@
 module
 
+public import Mathlib.Computability.Reduce
 public import PolynomialPositivity.Main
 public import PolynomialPositivity.Quadratic
 public import PolynomialPositivity.TwoCounter
 public import Start.MinskyUndecidable
 
 /-!
-# Corollary 2 and Section 5: undecidability theorems
+# Undecidability theorems
 
 Every theorem below is stated using Mathlib definitions only (`MvPolynomial`, `MvPolynomial.eval`,
-`totalDegree`, `IsHomogeneous`, `coeff`, `Nat.iterate`, `ComputablePred`):
+`totalDegree`, `IsHomogeneous`, `coeff`, `Nat.iterate`, `ComputablePred`), except
+`exists_polynomial_map_loop_halting_undecidable`, which additionally uses the two-constructor
+`PolyLoopHalts` from `PolyMap.lean`:
 
-* `exists_lengths_map_reach_undecidable`: comparison for the lifted map `G` (total degree `≤ 12`,
+* `exists_lengths_map_reach_undecidable`: comparison for the lifted map `G` (total degree `12`,
   coefficients in `{0, 1, 2}`);
 * `exists_polynomial_map_reach_undecidable`: comparison for a homogeneous degree-12 map with
   coefficients in `{0, 1, 2}`;
@@ -19,12 +22,18 @@ Every theorem below is stated using Mathlib definitions only (`MvPolynomial`, `M
   degree-12 map;
 * `exists_polynomial_map_strict_positivity_undecidable`: strict Positivity (`0 < X_i(n)`) for a
   homogeneous degree-12 map;
+* `exists_polynomial_map_ultimate_positivity_undecidable`: Ultimate Positivity
+  (`∃ N, ∀ n ≥ N, 0 ≤ X_i(n)`) for a homogeneous degree-12 map;
+* `exists_polynomial_map_loop_halting_undecidable`: halting of `while (X_j > X_i) X := G(X)` for a
+  homogeneous degree-12 map with coefficients in `{0, 1, 2}`;
 * `exists_quadratic_map_reach_undecidable`: comparison for a homogeneous degree-2 map with
   coefficients in `{0, 1}`;
 * `exists_quadratic_map_positivity_undecidable`: Positivity (`0 ≤ X_i(n)`) for a homogeneous
   degree-2 map with coefficients in `{-1, 0, 1}`;
 * `exists_quadratic_map_strict_positivity_undecidable`: strict Positivity (`0 < X_i(n)`) for a
-  homogeneous degree-2 map with coefficients in `{-1, 0, 1}`.
+  homogeneous degree-2 map with coefficients in `{-1, 0, 1}`;
+* `exists_quadratic_map_ultimate_positivity_undecidable`: Ultimate Positivity
+  (`∃ N, ∀ n ≥ N, 0 ≤ X_i(n)`) for a homogeneous degree-2 map with coefficients in `{-1, 0, 1}`.
 -/
 
 @[expose] public section
@@ -45,6 +54,13 @@ private theorem computable_fin_of_primrec {α σ : Type} [Primcodable α] [Finty
     (e : σ ≃ Fin (Fintype.card σ)) (f : α → σ → ℤ) (hf : ∀ v, Primrec fun a => f a v) :
     Computable fun a : α => fun i : Fin (Fintype.card σ) => f a (e.symm i) :=
   (Primrec.fin_curry.2 (Primrec.fin_curry₁.2 fun i => hf (e.symm i)).swap).to_comp
+
+private theorem primrec_diffStart {α σ : Type} [Primcodable α]
+    {f : α → σ → ℤ} {w : α → ℤ} (hf : ∀ u, Primrec fun a => f a u) (hw : Primrec w)
+    (o : Option σ) : Primrec fun a => diffStart (f a) (w a) o := by
+  cases o with
+  | none => exact hw.of_eq fun _ => rfl
+  | some u => exact (hf u).of_eq fun _ => rfl
 
 private theorem primrec_natCast_int : Primrec fun n : ℕ => (n : ℤ) :=
   Primrec.encode_iff.1 (Primrec.nat_double.of_eq fun _ => rfl)
@@ -238,14 +254,110 @@ private theorem universal_hom_not_halts_iff (v : ℕ × ℕ) :
       hN (N + 1) (Nat.le_succ N)
     linarith
 
-/-! ## Degree-12 undecidability theorems (Corollary 2 and Section 5) -/
+/-! ## Shared reductions for the homogeneous degree-12 maps -/
 
-/-- **Corollary 2(1) for the lifted map `G` (Section 5):** there are `k`, a polynomial map `G` of
-total degree at most `12` with coefficients in `{0, 1, 2}`, and two coordinates `i`, `j` such that
+/-- Canonical numbering of the homogeneous degree-12 variables of the universal machine. -/
+noncomputable def homVarEquiv : UHomVar ≃ Fin (Fintype.card UHomVar) :=
+  Fintype.equivFin UHomVar
+
+/-- Canonical numbering of the extended variables for Positivity of the universal machine. -/
+noncomputable def homDiffVarEquiv : Option UHomVar ≃ Fin (Fintype.card (Option UHomVar)) :=
+  Fintype.equivFin (Option UHomVar)
+
+/-- The fixed homogeneous degree-12 polynomial map on `Fin k` for Comparison and loop halting. -/
+noncomputable def universalHomFinPoly :
+    Fin (Fintype.card UHomVar) → MvPolynomial (Fin (Fintype.card UHomVar)) ℤ :=
+  renameMap homVarEquiv universalHomPoly
+
+/-- The fixed homogeneous degree-12 polynomial map on `Fin k` for Positivity. -/
+noncomputable def universalHomDiffFinPoly :
+    Fin (Fintype.card (Option UHomVar)) → MvPolynomial (Fin (Fintype.card (Option UHomVar))) ℤ :=
+  renameMap homDiffVarEquiv (diffMap universalHomPoly (.T haltLoc) .Z)
+
+/-- Every coordinate of `universalHomFinPoly` is homogeneous of degree `12`. -/
+theorem universalHomFinPoly_isHomogeneous (v : Fin (Fintype.card UHomVar)) :
+    (universalHomFinPoly v).IsHomogeneous 12 :=
+  (universalMachine.homPoly_isHomogeneous (homVarEquiv.symm v)).rename_isHomogeneous
+
+/-- Every coefficient of `universalHomFinPoly` lies in `{0, 1, 2}`. -/
+theorem universalHomFinPoly_coeff_mem (v : Fin (Fintype.card UHomVar))
+    (d : Fin (Fintype.card UHomVar) →₀ ℕ) :
+    (universalHomFinPoly v).coeff d ∈ ({0, 1, 2} : Set ℤ) := by
+  rw [universalHomFinPoly, renameMap_coeff]
+  exact universalMachine.homPoly_coeff_mem (homVarEquiv.symm v) _
+
+/-- Every coordinate of `universalHomDiffFinPoly` is homogeneous of degree `12`. -/
+theorem universalHomDiffFinPoly_isHomogeneous (v : Fin (Fintype.card (Option UHomVar))) :
+    (universalHomDiffFinPoly v).IsHomogeneous 12 :=
+  (diffMap_isHomogeneous universalMachine.homPoly_isHomogeneous
+    (homDiffVarEquiv.symm v)).rename_isHomogeneous
+
+/-- Halting of the universal two-counter machine many-one reduces to Comparison for
+`universalHomFinPoly`. -/
+theorem cm_halts_manyOneReducible_hom_reach :
+    (fun v : ℕ × ℕ => CM.Halts Minsky.Universal.M_u v.1 v.2) ≤₀
+      fun x : Fin (Fintype.card UHomVar) → ℤ =>
+        ∃ n, polyOrbit universalHomFinPoly x n (homVarEquiv .Z) <
+          polyOrbit universalHomFinPoly x n (homVarEquiv (.T haltLoc)) := by
+  refine ⟨fun v t => universalHomStart v (homVarEquiv.symm t),
+    computable_fin_of_primrec homVarEquiv universalHomStart primrec_universalHomStart,
+    fun v => ?_⟩
+  simp only [universalHomFinPoly, polyOrbit_renameMap, Equiv.symm_apply_apply]
+  rw [← Machine.ofCM_halts_iff]
+  exact universalMachine.hom_halts_iff _ (Machine.ofCM_instr_eq_halt_iff _)
+
+/-- Halting of the universal two-counter machine many-one reduces to the complement of Positivity
+for `universalHomDiffFinPoly`. -/
+theorem cm_halts_manyOneReducible_hom_not_positivity :
+    (fun v : ℕ × ℕ => CM.Halts Minsky.Universal.M_u v.1 v.2) ≤₀
+      fun x : Fin (Fintype.card (Option UHomVar)) → ℤ =>
+        ¬ ∀ n, 0 ≤ polyOrbit universalHomDiffFinPoly x n (homDiffVarEquiv none) := by
+  refine ⟨fun v t => diffStart (universalHomStart v) 0 (homDiffVarEquiv.symm t),
+    computable_fin_of_primrec homDiffVarEquiv (fun v => diffStart (universalHomStart v) 0)
+      (primrec_diffStart primrec_universalHomStart (Primrec.const 0)),
+    fun v => ?_⟩
+  rw [← not_iff_not, not_not]
+  simp only [universalHomDiffFinPoly, polyOrbit_renameMap, Equiv.symm_apply_apply]
+  rw [universal_hom_not_halts_iff]
+  constructor
+  · intro hn n
+    cases n with
+    | zero => exact le_rfl
+    | succ n => rw [polyOrbit_diffMap_none_succ]; exact hn n
+  · intro hn n
+    have := hn (n + 1)
+    rwa [polyOrbit_diffMap_none_succ] at this
+
+/-- Halting of the universal two-counter machine many-one reduces to loop halting for
+`universalHomFinPoly`. -/
+theorem cm_halts_manyOneReducible_hom_loop_halting :
+    (fun v : ℕ × ℕ => CM.Halts Minsky.Universal.M_u v.1 v.2) ≤₀
+      fun x : Fin (Fintype.card UHomVar) → ℤ =>
+        PolyLoopHalts universalHomFinPoly
+          (fun y => y (homVarEquiv (.T haltLoc)) < y (homVarEquiv .Z)) x := by
+  refine ⟨fun v t => universalHomStart v (homVarEquiv.symm t),
+    computable_fin_of_primrec homVarEquiv universalHomStart primrec_universalHomStart,
+    fun v => ?_⟩
+  dsimp only
+  rw [polyLoopHalts_iff]
+  simp only [universalHomFinPoly, polyOrbit_renameMap, Equiv.symm_apply_apply, not_lt]
+  rw [← Machine.ofCM_halts_iff]
+  change universalMachine.Halts (universalConfig v) ↔
+    ∃ n, universalMachine.homOrbit (universalConfig v) n .Z ≤
+      universalMachine.homOrbit (universalConfig v) n (.T haltLoc)
+  rw [universalMachine.hom_halts_iff _ (Machine.ofCM_instr_eq_halt_iff _)]
+  exact exists_congr fun n =>
+    (le_iff_lt_or_eq.trans (or_iff_left (universalMachine.homOrbit_ne _ n _))).symm
+
+/-! ## Degree-12 undecidability theorems -/
+
+/-- **Comparison for the lifted map `G`:** there are `k`, a polynomial map `G` of
+total degree `12` with coefficients in `{0, 1, 2}`, and two coordinates `i`, `j` such that
 whether `G^n(X)_j < G^n(X)_i` for some `n` is undecidable. -/
 theorem exists_lengths_map_reach_undecidable :
     ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i j : Fin k),
       (∀ v, (G v).totalDegree ≤ 12) ∧
+      (∃ v, (G v).totalDegree = 12) ∧
       (∀ v d, (G v).coeff d ∈ ({0, 1, 2} : Set ℤ)) ∧
       ¬ ComputablePred fun x : Fin k → ℤ =>
         ∃ n, ((fun y v => MvPolynomial.eval y (G v))^[n] x) j <
@@ -254,8 +366,12 @@ theorem exists_lengths_map_reach_undecidable :
   refine ⟨Fintype.card ULenVar, renameMap e universalPoly, e (some (.T haltLoc)), e (some .Z),
     fun v => (MvPolynomial.totalDegree_rename_le e _).trans
       (universalMachine.poly_totalDegree_le (e.symm v)),
+    ?_,
     fun v d => by rw [renameMap_coeff]; exact universalMachine.poly_coeff_mem (e.symm v) _,
     fun h => ?_⟩
+  · obtain ⟨w, hw⟩ := universalMachine.exists_poly_totalDegree_eq
+    exact ⟨e w, by simpa [renameMap] using
+      (MvPolynomial.totalDegree_renameEquiv e (universalPoly w)).trans hw⟩
   have hf := computable_fin_of_primrec e universalStart primrec_universalStart
   refine Minsky.Universal.cm_halts_undecidable
     (ComputablePred.of_eq (computablePred_comp h hf) fun v => ?_)
@@ -266,7 +382,7 @@ theorem exists_lengths_map_reach_undecidable :
   rw [← Machine.ofCM_halts_iff]
   exact (universalMachine.halts_iff _ (Machine.ofCM_instr_eq_halt_iff _)).symm
 
-/-- **Corollary 2(1) for homogeneous maps (Section 4):** comparison is undecidable for a fixed
+/-- **Comparison for homogeneous maps:** comparison is undecidable for a fixed
 homogeneous degree-12 polynomial map with coefficients in `{0, 1, 2}`. -/
 theorem exists_polynomial_map_reach_undecidable :
     ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i j : Fin k),
@@ -274,58 +390,26 @@ theorem exists_polynomial_map_reach_undecidable :
       (∀ v d, (G v).coeff d ∈ ({0, 1, 2} : Set ℤ)) ∧
       ¬ ComputablePred fun x : Fin k → ℤ =>
         ∃ n, ((fun y v => MvPolynomial.eval y (G v))^[n] x) j <
-          ((fun y v => MvPolynomial.eval y (G v))^[n] x) i := by
-  let e := Fintype.equivFin UHomVar
-  refine ⟨Fintype.card UHomVar, renameMap e universalHomPoly, e (.T haltLoc), e .Z,
-    fun v => (universalMachine.homPoly_isHomogeneous (e.symm v)).rename_isHomogeneous,
-    fun v d => by rw [renameMap_coeff]; exact universalMachine.homPoly_coeff_mem (e.symm v) _,
-    fun h => ?_⟩
-  have hf := computable_fin_of_primrec e universalHomStart primrec_universalHomStart
-  refine Minsky.Universal.cm_halts_undecidable
-    (ComputablePred.of_eq (computablePred_comp h hf) fun v => ?_)
-  change (∃ n, polyOrbit (renameMap e universalHomPoly) (fun t => universalHomStart v (e.symm t)) n
-      (e .Z) < polyOrbit (renameMap e universalHomPoly) (fun t => universalHomStart v (e.symm t)) n
-      (e (.T haltLoc))) ↔ _
-  simp only [polyOrbit_renameMap, Equiv.symm_apply_apply]
-  rw [← Machine.ofCM_halts_iff]
-  exact (universalMachine.hom_halts_iff _ (Machine.ofCM_instr_eq_halt_iff _)).symm
+          ((fun y v => MvPolynomial.eval y (G v))^[n] x) i :=
+  ⟨Fintype.card UHomVar, universalHomFinPoly, homVarEquiv (.T haltLoc), homVarEquiv .Z,
+    universalHomFinPoly_isHomogeneous, universalHomFinPoly_coeff_mem,
+    fun h => Minsky.Universal.cm_halts_undecidable
+      (ComputablePred.computable_of_manyOneReducible cm_halts_manyOneReducible_hom_reach h)⟩
 
-/-- **Corollary 2(2) (Positivity):** there are `k`, a homogeneous degree-12 polynomial map `G` over
+/-- **Positivity:** there are `k`, a homogeneous degree-12 polynomial map `G` over
 `ℤ`, and a coordinate `i` such that whether `0 ≤ G^n(X)_i` for all `n` is undecidable. -/
 theorem exists_polynomial_map_positivity_undecidable :
     ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i : Fin k),
       (∀ v, (G v).IsHomogeneous 12) ∧
       ¬ ComputablePred fun x : Fin k → ℤ =>
-        ∀ n, 0 ≤ ((fun y v => MvPolynomial.eval y (G v))^[n] x) i := by
-  let e := Fintype.equivFin (Option UHomVar)
-  refine ⟨Fintype.card (Option UHomVar), renameMap e (diffMap universalHomPoly (.T haltLoc) .Z),
-    e none,
-    fun v => (diffMap_isHomogeneous universalMachine.homPoly_isHomogeneous
-      (e.symm v)).rename_isHomogeneous,
-    fun h => ?_⟩
-  have hcoord : ∀ o : Option UHomVar,
-      Primrec fun v : ℕ × ℕ => diffStart (universalHomStart v) 0 o := fun o => by
-    cases o with
-    | none => exact (Primrec.const (0 : ℤ)).of_eq fun _ => rfl
-    | some u => exact (primrec_universalHomStart u).of_eq fun _ => rfl
-  have hf := computable_fin_of_primrec e (fun v => diffStart (universalHomStart v) 0) hcoord
-  have h1 : ComputablePred fun v : ℕ × ℕ => ¬ CM.Halts Minsky.Universal.M_u v.1 v.2 := by
-    refine ComputablePred.of_eq (computablePred_comp h hf) fun v => ?_
-    change (∀ n, 0 ≤ polyOrbit (renameMap e (diffMap universalHomPoly (.T haltLoc) .Z))
-      (fun t => diffStart (universalHomStart v) 0 (e.symm t)) n (e none)) ↔ _
-    simp only [polyOrbit_renameMap, Equiv.symm_apply_apply]
-    rw [universal_hom_not_halts_iff]
-    constructor
-    · intro hn n
-      have := hn (n + 1)
-      rwa [polyOrbit_diffMap_none_succ] at this
-    · intro hn n
-      cases n with
-      | zero => exact le_rfl
-      | succ n => rw [polyOrbit_diffMap_none_succ]; exact hn n
-  exact Minsky.Universal.cm_halts_undecidable (h1.not.of_eq fun _ => not_not)
+        ∀ n, 0 ≤ ((fun y v => MvPolynomial.eval y (G v))^[n] x) i :=
+  ⟨Fintype.card (Option UHomVar), universalHomDiffFinPoly, homDiffVarEquiv none,
+    universalHomDiffFinPoly_isHomogeneous,
+    fun h => Minsky.Universal.cm_halts_undecidable
+      (ComputablePred.computable_of_manyOneReducible
+        cm_halts_manyOneReducible_hom_not_positivity h.not)⟩
 
-/-- **Strict Positivity (Section 4):** there are `k`, a homogeneous degree-12 polynomial map `G`
+/-- **Strict Positivity:** there are `k`, a homogeneous degree-12 polynomial map `G`
 over `ℤ`, and a coordinate `i` such that whether `0 < G^n(X)_i` for all `n` is undecidable. -/
 theorem exists_polynomial_map_strict_positivity_undecidable :
     ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i : Fin k),
@@ -341,16 +425,10 @@ theorem exists_polynomial_map_strict_positivity_undecidable :
   have hdiff : Primrec fun v : ℕ × ℕ => universalHomStart v .Z - universalHomStart v (.T haltLoc) :=
     (primrec_natSub_int.comp
       (Primrec.pair (primrec_homStartNat .Z) (primrec_homStartNat (.T haltLoc)))).of_eq fun _ => rfl
-  have hcoord : ∀ o : Option UHomVar,
-      Primrec fun v : ℕ × ℕ =>
-        diffStart (universalHomStart v)
-          (universalHomStart v .Z - universalHomStart v (.T haltLoc)) o := fun o => by
-    cases o with
-    | none => exact hdiff.of_eq fun _ => rfl
-    | some u => exact (primrec_universalHomStart u).of_eq fun _ => rfl
   have hf := computable_fin_of_primrec e
     (fun v => diffStart (universalHomStart v)
-      (universalHomStart v .Z - universalHomStart v (.T haltLoc))) hcoord
+      (universalHomStart v .Z - universalHomStart v (.T haltLoc)))
+    (primrec_diffStart primrec_universalHomStart hdiff)
   have h1 : ComputablePred fun v : ℕ × ℕ => ¬ CM.Halts Minsky.Universal.M_u v.1 v.2 := by
     refine ComputablePred.of_eq (computablePred_comp h hf) fun v => ?_
     change (∀ n, 0 < polyOrbit (renameMap e (diffMap universalHomPoly (.T haltLoc) .Z))
@@ -362,9 +440,49 @@ theorem exists_polynomial_map_strict_positivity_undecidable :
       (Machine.ofCM_instr_eq_halt_iff _)).symm
   exact Minsky.Universal.cm_halts_undecidable (h1.not.of_eq fun _ => not_not)
 
-/-! ## Degree-2 undecidability theorems (Section 4 "Degree two" and Section 5) -/
+/-- **Ultimate Positivity:** there are `k`, a homogeneous degree-12 polynomial map `G`
+over `ℤ`, and a coordinate `i` such that whether `0 ≤ G^n(X)_i` for all sufficiently large `n` is
+undecidable. -/
+theorem exists_polynomial_map_ultimate_positivity_undecidable :
+    ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i : Fin k),
+      (∀ v, (G v).IsHomogeneous 12) ∧
+      ¬ ComputablePred fun x : Fin k → ℤ =>
+        ∃ N, ∀ n, N ≤ n → 0 ≤ ((fun y v => MvPolynomial.eval y (G v))^[n] x) i := by
+  let e := Fintype.equivFin (Option UHomVar)
+  refine ⟨Fintype.card (Option UHomVar), renameMap e (diffMap universalHomPoly .Z (.T haltLoc)),
+    e none,
+    fun v => (diffMap_isHomogeneous universalMachine.homPoly_isHomogeneous
+      (e.symm v)).rename_isHomogeneous,
+    fun h => ?_⟩
+  have hf := computable_fin_of_primrec e (fun v => diffStart (universalHomStart v) 0)
+    (primrec_diffStart primrec_universalHomStart (Primrec.const 0))
+  refine Minsky.Universal.cm_halts_undecidable
+    (ComputablePred.of_eq (computablePred_comp h hf) fun v => ?_)
+  change (∃ N, ∀ n, N ≤ n →
+      0 ≤ polyOrbit (renameMap e (diffMap universalHomPoly .Z (.T haltLoc)))
+        (fun t => diffStart (universalHomStart v) 0 (e.symm t)) n (e none)) ↔ _
+  simp only [polyOrbit_renameMap, Equiv.symm_apply_apply]
+  rw [eventually_nonneg_polyOrbit_diffMap_iff, ← Machine.ofCM_halts_iff]
+  exact (universalMachine.hom_halts_iff_eventually_le _ (Machine.ofCM_instr_eq_halt_iff _)).symm
 
-/-- **Degree-2 comparison (Section 4):** comparison is undecidable for a fixed homogeneous
+/-- **Halting:** there are `k`, a homogeneous degree-12 polynomial map `G` with
+coefficients in `{0, 1, 2}`, and two coordinates `i`, `j` such that whether the loop
+`while (X_j > X_i) X := G(X)` halts on `X` is undecidable. -/
+theorem exists_polynomial_map_loop_halting_undecidable :
+    ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i j : Fin k),
+      (∀ v, (G v).IsHomogeneous 12) ∧
+      (∀ v d, (G v).coeff d ∈ ({0, 1, 2} : Set ℤ)) ∧
+      ¬ ComputablePred fun x : Fin k → ℤ =>
+        PolyLoopHalts G (fun y => y i < y j) x :=
+  ⟨Fintype.card UHomVar, universalHomFinPoly, homVarEquiv (.T haltLoc), homVarEquiv .Z,
+    universalHomFinPoly_isHomogeneous, universalHomFinPoly_coeff_mem,
+    fun h => Minsky.Universal.cm_halts_undecidable
+      (ComputablePred.computable_of_manyOneReducible
+        cm_halts_manyOneReducible_hom_loop_halting h)⟩
+
+/-! ## Degree-2 undecidability theorems -/
+
+/-- **Degree-2 comparison:** comparison is undecidable for a fixed homogeneous
 degree-2 polynomial map with coefficients in `{0, 1}`. -/
 theorem exists_quadratic_map_reach_undecidable :
     ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i j : Fin k),
@@ -389,7 +507,7 @@ theorem exists_quadratic_map_reach_undecidable :
   rw [← Machine.ofCM_halts_iff]
   exact (universalMachine.quad_halts_iff _ (Machine.ofCM_instr_eq_halt_iff _)).symm
 
-/-- **Degree-2 Positivity (Section 4):** Positivity (`0 ≤ G^n(X)_i`) is undecidable for a fixed
+/-- **Degree-2 Positivity:** Positivity (`0 ≤ G^n(X)_i`) is undecidable for a fixed
 homogeneous degree-2 polynomial map with coefficients in `{-1, 0, 1}`. -/
 theorem exists_quadratic_map_positivity_undecidable :
     ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i : Fin k),
@@ -407,12 +525,8 @@ theorem exists_quadratic_map_positivity_undecidable :
       exact universalMachine.compile.diffMap_quadPoly_coeff_mem universalMachine.compile_NF
         haltLoc (e.symm v) _,
     fun h => ?_⟩
-  have hcoord : ∀ o : Option UQuadVar,
-      Primrec fun v : ℕ × ℕ => diffStart (universalQuadStart v) 0 o := fun o => by
-    cases o with
-    | none => exact (Primrec.const (0 : ℤ)).of_eq fun _ => rfl
-    | some u => exact (primrec_universalQuadStart u).of_eq fun _ => rfl
-  have hf := computable_fin_of_primrec e (fun v => diffStart (universalQuadStart v) 0) hcoord
+  have hf := computable_fin_of_primrec e (fun v => diffStart (universalQuadStart v) 0)
+    (primrec_diffStart primrec_universalQuadStart (Primrec.const 0))
   have h1 : ComputablePred fun v : ℕ × ℕ => ¬ CM.Halts Minsky.Universal.M_u v.1 v.2 := by
     refine ComputablePred.of_eq (computablePred_comp h hf) fun v => ?_
     change (∀ n, 0 ≤ polyOrbit (renameMap e (diffMap universalQuadPoly (.s0 (.T haltLoc)) (.s0 .Z)))
@@ -431,7 +545,7 @@ theorem exists_quadratic_map_positivity_undecidable :
       | succ t => rw [polyOrbit_diffMap_none_succ]; exact hn t
   exact Minsky.Universal.cm_halts_undecidable (h1.not.of_eq fun _ => not_not)
 
-/-- **Degree-2 strict Positivity (Section 4):** strict Positivity (`0 < G^n(X)_i`) is undecidable
+/-- **Degree-2 strict Positivity:** strict Positivity (`0 < G^n(X)_i`) is undecidable
 for a fixed homogeneous degree-2 polynomial map with coefficients in `{-1, 0, 1}`. -/
 theorem exists_quadratic_map_strict_positivity_undecidable :
     ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i : Fin k),
@@ -454,16 +568,10 @@ theorem exists_quadratic_map_strict_positivity_undecidable :
     (primrec_natSub_int.comp
       (Primrec.pair (primrec_quadStartNat (.s0 .Z))
         (primrec_quadStartNat (.s0 (.T haltLoc))))).of_eq fun _ => rfl
-  have hcoord : ∀ o : Option UQuadVar,
-      Primrec fun v : ℕ × ℕ =>
-        diffStart (universalQuadStart v)
-          (universalQuadStart v (.s0 .Z) - universalQuadStart v (.s0 (.T haltLoc))) o := fun o => by
-    cases o with
-    | none => exact hdiff.of_eq fun _ => rfl
-    | some u => exact (primrec_universalQuadStart u).of_eq fun _ => rfl
   have hf := computable_fin_of_primrec e
     (fun v => diffStart (universalQuadStart v)
-      (universalQuadStart v (.s0 .Z) - universalQuadStart v (.s0 (.T haltLoc)))) hcoord
+      (universalQuadStart v (.s0 .Z) - universalQuadStart v (.s0 (.T haltLoc))))
+    (primrec_diffStart primrec_universalQuadStart hdiff)
   have h1 : ComputablePred fun v : ℕ × ℕ => ¬ CM.Halts Minsky.Universal.M_u v.1 v.2 := by
     refine ComputablePred.of_eq (computablePred_comp h hf) fun v => ?_
     change (∀ n, 0 < polyOrbit (renameMap e (diffMap universalQuadPoly (.s0 (.T haltLoc)) (.s0 .Z)))
@@ -475,5 +583,35 @@ theorem exists_quadratic_map_strict_positivity_undecidable :
     exact (universalMachine.quad_not_halts_iff_forall_pos _
       (Machine.ofCM_instr_eq_halt_iff _)).symm
   exact Minsky.Universal.cm_halts_undecidable (h1.not.of_eq fun _ => not_not)
+
+/-- **Degree-2 Ultimate Positivity:** Ultimate Positivity
+(`∃ N, ∀ n ≥ N, 0 ≤ G^n(X)_i`) is undecidable for a fixed homogeneous degree-2 polynomial map with
+coefficients in `{-1, 0, 1}`. -/
+theorem exists_quadratic_map_ultimate_positivity_undecidable :
+    ∃ (k : ℕ) (G : Fin k → MvPolynomial (Fin k) ℤ) (i : Fin k),
+      (∀ v, (G v).IsHomogeneous 2) ∧
+      (∀ v d, (G v).coeff d ∈ ({-1, 0, 1} : Set ℤ)) ∧
+      ¬ ComputablePred fun x : Fin k → ℤ =>
+        ∃ N, ∀ n, N ≤ n → 0 ≤ ((fun y v => MvPolynomial.eval y (G v))^[n] x) i := by
+  let e := Fintype.equivFin (Option UQuadVar)
+  refine ⟨Fintype.card (Option UQuadVar),
+    renameMap e (diffMap universalQuadPoly (.s0 .Z) (.s0 (.T haltLoc))), e none,
+    fun v => (diffMap_isHomogeneous universalMachine.quadPoly_isHomogeneous
+      (e.symm v)).rename_isHomogeneous,
+    fun v d => by
+      rw [renameMap_coeff]
+      exact universalMachine.compile.diffMap_quadPoly_coeff_mem_of_ne universalMachine.compile_NF
+        (by simp) (e.symm v) _,
+    fun h => ?_⟩
+  have hf := computable_fin_of_primrec e (fun v => diffStart (universalQuadStart v) 0)
+    (primrec_diffStart primrec_universalQuadStart (Primrec.const 0))
+  refine Minsky.Universal.cm_halts_undecidable
+    (ComputablePred.of_eq (computablePred_comp h hf) fun v => ?_)
+  change (∃ N, ∀ n, N ≤ n →
+      0 ≤ polyOrbit (renameMap e (diffMap universalQuadPoly (.s0 .Z) (.s0 (.T haltLoc))))
+        (fun t => diffStart (universalQuadStart v) 0 (e.symm t)) n (e none)) ↔ _
+  simp only [polyOrbit_renameMap, Equiv.symm_apply_apply]
+  rw [eventually_nonneg_polyOrbit_diffMap_iff, ← Machine.ofCM_halts_iff]
+  exact (universalMachine.quad_halts_iff_eventually_le _ (Machine.ofCM_instr_eq_halt_iff _)).symm
 
 end PolynomialPositivity

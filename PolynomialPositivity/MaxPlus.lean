@@ -6,7 +6,7 @@ public import Mathlib.Basic.Real.Basic
 /-!
 # Max-plus maps and their polynomial lift
 
-This file formalizes Definition 4 of Section 2 of the paper. A max-plus map `F : Map σ` assigns to
+This file formalizes max-plus maps and their lift. A max-plus map `F : Map σ` assigns to
 each coordinate `i : σ` a finite set of terms `d + x_{j₁} + … + x_{jₑ}`, where `d : ℕ` is a
 nonnegative integer constant and `vars : List σ` lists the summands (with multiplicity; an empty
 list evaluates to `d`, matching `0^0 = 1` in the lift).
@@ -32,7 +32,7 @@ structure Term (σ : Type) where
   vars : List σ
   deriving DecidableEq
 
-/-- A max-plus map on coordinates `σ` (Definition 4): each coordinate is the maximum of a finite
+/-- A max-plus map on coordinates `σ`: each coordinate is the maximum of a finite
 set of terms. -/
 structure Map (σ : Type) where
   /-- The finite set of terms for each coordinate. -/
@@ -78,12 +78,9 @@ theorem evalLift_eq_monomial (t : Term σ) :
       rw [MvPolynomial.monomial_mul_monomial, mul_one]
   rw [MvPolynomial.X_pow_eq_monomial, hprod, MvPolynomial.monomial_mul_monomial, mul_one]
 
-/-- The total degree of `t.evalLift` as a polynomial is at most `t.const + t.vars.length`. -/
-theorem evalLift_totalDegree_le (t : Term σ) :
-    (t.evalLift (fun w => (MvPolynomial.X w : MvPolynomial (Option σ) ℤ))).totalDegree ≤
-      t.const + t.vars.length := by
-  rw [evalLift_eq_monomial]
-  refine (MvPolynomial.totalDegree_monomial_le _ (1 : ℤ)).trans ?_
+/-- The sum of exponents of `t.monom` equals `t.const + t.vars.length`. -/
+theorem monom_sum (t : Term σ) :
+    t.monom.sum (fun _ => id) = t.const + t.vars.length := by
   unfold monom
   have hsum : ∀ l : List σ,
       ((l.map fun j => Finsupp.single (some j) (1 : ℕ)).sum).sum (fun _ => id) = l.length := by
@@ -98,6 +95,13 @@ theorem evalLift_totalDegree_le (t : Term σ) :
   rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl), Finsupp.sum_single_index rfl,
     hsum]
   rfl
+
+/-- The total degree of `t.evalLift` as a polynomial is at most `t.const + t.vars.length`. -/
+theorem evalLift_totalDegree_le (t : Term σ) :
+    (t.evalLift (fun w => (MvPolynomial.X w : MvPolynomial (Option σ) ℤ))).totalDegree ≤
+      t.const + t.vars.length := by
+  rw [evalLift_eq_monomial, ← monom_sum]
+  exact MvPolynomial.totalDegree_monomial_le _ (1 : ℤ)
 
 end Term
 
@@ -115,7 +119,7 @@ def liftStep {R : Type} [CommSemiring R] (F : Map σ) (x : Option σ → R) : Op
   | none => x none
   | some i => ∑ t ∈ F.terms i, t.evalLift x
 
-/-- The polynomial lift `G = (L_1^2, …, L_k^2, b^2)` of a max-plus map `F` (Definition 4). -/
+/-- The polynomial lift `G = (L_1^2, …, L_k^2, b^2)` of a max-plus map `F`. -/
 def lift {R : Type} [CommSemiring R] (F : Map σ) (x : Option σ → R) (w : Option σ) : R :=
   F.liftStep x w ^ 2
 
@@ -170,6 +174,35 @@ theorem poly_totalDegree_le (F : Map σ) {d : ℕ} (hd : 1 ≤ d)
       exact t.evalLift_totalDegree_le.trans (hdeg i t ht)
   unfold poly lift
   exact (MvPolynomial.totalDegree_pow _ 2).trans (by omega)
+
+/-- Every term `t ∈ F.terms i` contributes a monomial of degree `2 * (t.const + t.vars.length)`
+to `F.poly (some i)` with positive coefficient, giving a lower bound on its total degree. -/
+theorem le_poly_totalDegree (F : Map σ) {i : σ} {t : Term σ} (ht : t ∈ F.terms i) :
+    2 * (t.const + t.vars.length) ≤ (F.poly (some i)).totalDegree := by
+  classical
+  have hpoly : F.poly (some i) =
+      (∑ u ∈ F.terms i, MvPolynomial.monomial u.monom (1 : ℤ)) ^ 2 := by
+    simp only [poly, lift, liftStep]
+    congr 1
+    exact Finset.sum_congr rfl fun u _ => u.evalLift_eq_monomial
+  have hcoeff : (F.poly (some i)).coeff (t.monom + t.monom) =
+      (((F.terms i ×ˢ F.terms i).filter fun p =>
+        p.1.monom + p.2.monom = t.monom + t.monom).card : ℤ) := by
+    rw [hpoly, sq, Finset.sum_mul_sum, ← Finset.sum_product', MvPolynomial.coeff_sum]
+    simp only [MvPolynomial.monomial_mul_monomial, mul_one, MvPolynomial.coeff_monomial]
+    rw [Finset.sum_boole]
+  have hmem : (t, t) ∈ (F.terms i ×ˢ F.terms i).filter fun p =>
+      p.1.monom + p.2.monom = t.monom + t.monom := by
+    simp [ht]
+  have hsupp : t.monom + t.monom ∈ (F.poly (some i)).support := by
+    rw [MvPolynomial.mem_support_iff, hcoeff]
+    exact_mod_cast (Finset.card_pos.2 ⟨(t, t), hmem⟩).ne'
+  have hdeg := MvPolynomial.le_totalDegree hsupp
+  have hsum : (t.monom + t.monom).sum (fun _ e => e) = 2 * (t.const + t.vars.length) := by
+    rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl)]
+    change t.monom.sum (fun _ => id) + t.monom.sum (fun _ => id) = _
+    rw [t.monom_sum, two_mul]
+  exact hsum ▸ hdeg
 
 end Map
 

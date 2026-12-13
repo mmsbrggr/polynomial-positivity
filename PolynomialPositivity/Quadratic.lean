@@ -6,7 +6,7 @@ public import Mathlib.Algebra.MvPolynomial.CommRing
 /-!
 # Homogeneous degree-2 polynomial maps
 
-This file formalizes the "Degree two" variant in Section 4 of the paper:
+This file formalizes the "Degree two" variant of the paper:
 
 * A 4-stage cyclic pipeline `(Y₀, Y₁, Y₂, Y₃) ↦ (Q₄(Y₃), Q₁(Y₀), Q₂(Y₁), Q₃(Y₂))` started at
   `(X, Q₁(X), Q₂(Q₁(X)), Q₃(Q₂(Q₁(X))))` shows `X` once and then every later point of the orbit of
@@ -15,8 +15,9 @@ This file formalizes the "Degree two" variant in Section 4 of the paper:
   which agrees with `H` up to positive scalar factors along orbits where `Z > 0`, and factors into
   four homogeneous quadratic maps `Q₁, Q₂, Q₃, Q₄` with coefficients in `{0, 1}`
   (`Prog.quadPoly_isHomogeneous`, `Prog.quadPoly_coeff_mem`).
-* Adding the difference coordinate `G_Z - G_{T_h}` in the last stage keeps all coefficients in
-  `{-1, 0, 1}` (`Prog.diffMap_quadPoly_coeff_mem`).
+* Adding a difference coordinate `G_v - G_u` between distinct stage-0 coordinates keeps all
+  coefficients in `{-1, 0, 1}` (`Prog.diffMap_quadPoly_coeff_mem_of_ne`,
+  `Prog.diffMap_quadPoly_coeff_mem`).
 -/
 
 @[expose] public section
@@ -504,10 +505,11 @@ theorem quadPoly_coeff_mem {P : Prog Λ} (hNF : P.NF) (w : QuadVar Λ) (d : Quad
         · simp only [h0, ↓reduceIte]; exact hTT (.ZC r) (by simp) q p'
         · simp only [h0, ↓reduceIte]; exact hTT .ZU (by simp) q p'
 
-/-- Every coefficient of `diffMap P.quadPoly (.s0 (.T h)) (.s0 .Z)` lies in `{-1, 0, 1}`. -/
-theorem diffMap_quadPoly_coeff_mem {P : Prog Λ} (hNF : P.NF) (h : Λ) (o : Option (QuadVar Λ))
-    (d : Option (QuadVar Λ) →₀ ℕ) :
-    (diffMap P.quadPoly (.s0 (.T h)) (.s0 .Z) o).coeff d ∈ ({-1, 0, 1} : Set ℤ) := by
+/-- Every coefficient of `diffMap P.quadPoly (.s0 u) (.s0 v)` lies in `{-1, 0, 1}` whenever
+`u ≠ v`. -/
+theorem diffMap_quadPoly_coeff_mem_of_ne {P : Prog Λ} (hNF : P.NF) {u v : HomVar Λ} (huv : u ≠ v)
+    (o : Option (QuadVar Λ)) (d : Option (QuadVar Λ) →₀ ℕ) :
+    (diffMap P.quadPoly (.s0 u) (.s0 v) o).coeff d ∈ ({-1, 0, 1} : Set ℤ) := by
   have hren : ∀ (φ : MvPolynomial (QuadVar Λ) ℤ) (hφ : ∀ d', φ.coeff d' ∈ ({-1, 0, 1} : Set ℤ)),
       (MvPolynomial.rename (some : QuadVar Λ → Option (QuadVar Λ)) φ).coeff d ∈
         ({-1, 0, 1} : Set ℤ) := by
@@ -525,22 +527,30 @@ theorem diffMap_quadPoly_coeff_mem {P : Prog Λ} (hNF : P.NF) (h : Λ) (o : Opti
     simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hm ⊢
     rcases hm with h | h <;> simp [h]
   | none =>
-    refine hren (P.quadPoly (.s0 .Z) - P.quadPoly (.s0 (.T h))) fun d' => ?_
-    have hsq : ∀ v : HomVar Λ, P.quadPoly (.s0 v) =
-        MvPolynomial.monomial (Finsupp.single (QuadVar.s3 v) 2) (1 : ℤ) := fun v => by
+    refine hren (P.quadPoly (.s0 v) - P.quadPoly (.s0 u)) fun d' => ?_
+    have hsq : ∀ w : HomVar Λ, P.quadPoly (.s0 w) =
+        MvPolynomial.monomial (Finsupp.single (QuadVar.s3 w) 2) (1 : ℤ) := fun w => by
       simp only [quadPoly, quadStep, Q4]
-      change MvPolynomial.monomial (Finsupp.single (QuadVar.s3 v) 1) (1 : ℤ) *
-          MvPolynomial.monomial (Finsupp.single (QuadVar.s3 v) 1) (1 : ℤ) = _
+      change MvPolynomial.monomial (Finsupp.single (QuadVar.s3 w) 1) (1 : ℤ) *
+          MvPolynomial.monomial (Finsupp.single (QuadVar.s3 w) 1) (1 : ℤ) = _
       rw [MvPolynomial.monomial_mul_monomial, mul_one, ← Finsupp.single_add]
-    rw [MvPolynomial.coeff_sub, hsq .Z, hsq (.T h),
+    rw [MvPolynomial.coeff_sub, hsq v, hsq u,
       MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial]
     split_ifs with h1 h2
     · exfalso
-      have heq := DFunLike.congr_fun (h1.trans h2.symm) (QuadVar.s3 .Z)
-      simp at heq
+      have heq := DFunLike.congr_fun (h1.trans h2.symm) (QuadVar.s3 v)
+      rw [Finsupp.single_eq_same,
+        Finsupp.single_eq_of_ne fun h => huv (QuadVar.s3.inj h).symm] at heq
+      omega
     · simp
     · simp
     · simp
+
+/-- Every coefficient of `diffMap P.quadPoly (.s0 (.T h)) (.s0 .Z)` lies in `{-1, 0, 1}`. -/
+theorem diffMap_quadPoly_coeff_mem {P : Prog Λ} (hNF : P.NF) (h : Λ) (o : Option (QuadVar Λ))
+    (d : Option (QuadVar Λ) →₀ ℕ) :
+    (diffMap P.quadPoly (.s0 (.T h)) (.s0 .Z) o).coeff d ∈ ({-1, 0, 1} : Set ℤ) :=
+  P.diffMap_quadPoly_coeff_mem_of_ne hNF (by simp) o d
 
 end Prog
 
@@ -639,6 +649,37 @@ theorem quad_not_halts_iff_forall_nonneg_succ (M : Machine Q) (c : Config Q) {h 
     have h3 : 0 ≤ M.homOrbit c (N + 1) .Z - M.homOrbit c (N + 1) (.T (.main h)) :=
       nonneg_of_mul_nonneg_right h1 hk
     linarith
+
+/-- Along the quadratic orbit, `Z(t) ≠ T_q(t)` in stage `0` at every step `t`. -/
+theorem quadOrbit_ne (M : Machine Q) (c : Config Q) (t : ℕ) (q : Q) :
+    M.quadOrbit c t (.s0 .Z) ≠ M.quadOrbit c t (.s0 (.T (.main q))) := by
+  obtain ⟨k, hk, hcoord⟩ := M.quadOrbit_s0_eq_mul_homOrbit c t
+  rw [hcoord .Z, hcoord (.T (.main q)), ne_eq, mul_right_inj' hk.ne']
+  exact M.homOrbit_ne c ((t + 3) / 4) q
+
+/-- Eventual halting equivalence for the homogeneous degree-2 map. -/
+theorem quad_halts_iff_eventually (M : Machine Q) (c : Config Q) {h : Q}
+    (hh : ∀ q, M.instr q = .halt ↔ q = h) :
+    M.Halts c ↔
+      ∃ N, ∀ t, N ≤ t → M.quadOrbit c t (.s0 .Z) < M.quadOrbit c t (.s0 (.T (.main h))) := by
+  constructor
+  · intro hH
+    obtain ⟨N, hN⟩ := (M.hom_halts_iff_eventually c hh).mp hH
+    refine ⟨4 * N, fun t ht => ?_⟩
+    obtain ⟨k, hk, hcoord⟩ := M.quadOrbit_s0_eq_mul_homOrbit c t
+    rw [hcoord .Z, hcoord (.T (.main h))]
+    exact mul_lt_mul_of_pos_left (hN ((t + 3) / 4) (by omega)) hk
+  · rintro ⟨N, hN⟩
+    exact (M.quad_halts_iff c hh).mpr ⟨N, hN N le_rfl⟩
+
+/-- Nonnegative eventual halting equivalence for the homogeneous degree-2 map. -/
+theorem quad_halts_iff_eventually_le (M : Machine Q) (c : Config Q) {h : Q}
+    (hh : ∀ q, M.instr q = .halt ↔ q = h) :
+    M.Halts c ↔
+      ∃ N, ∀ t, N ≤ t → M.quadOrbit c t (.s0 .Z) ≤ M.quadOrbit c t (.s0 (.T (.main h))) := by
+  rw [M.quad_halts_iff_eventually c hh]
+  refine exists_congr fun N => forall₂_congr fun t _ => ?_
+  exact (le_iff_lt_or_eq.trans (or_iff_left (M.quadOrbit_ne c t h))).symm
 
 end Machine
 

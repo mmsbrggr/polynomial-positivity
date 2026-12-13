@@ -10,3 +10,4 @@ public import PolynomialPositivity.Homogeneous
 public import PolynomialPositivity.Quadratic
 public import PolynomialPositivity.TwoCounter
 public import PolynomialPositivity.Undecidable
+public import PolynomialPositivity.Complete

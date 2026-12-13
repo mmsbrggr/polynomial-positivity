@@ -6,7 +6,7 @@ public import Mathlib.Tactic.DeriveFintype
 /-!
 # Two-counter machines and normal-form counter programs
 
-This file formalizes Section 3.1 of the paper:
+This file formalizes the machines of the paper:
 
 * `Machine Q`: a two-counter (Minsky) machine with locations `Q` and instructions `inc`, `dec`,
   `halt`, running on configurations `(q; v_0, v_1)` (`Config Q`).
@@ -74,7 +74,7 @@ theorem run_succ (M : Machine Q) (c : Config Q) (n : ℕ) :
 
 end Machine
 
-/-! ## Counter programs (Section 3.1) -/
+/-! ## Counter programs -/
 
 /-- The instructions of a counter program with locations `Λ`. -/
 inductive PInstr (Λ : Type) where
@@ -123,7 +123,8 @@ theorem run_add (P : Prog Λ) (c : Config Λ) (m n : ℕ) :
 def IsTestTarget (P : Prog Λ) (p : Λ) : Prop :=
   ∃ q r q0 q1, P.instr q = .test r q0 q1 ∧ (p = q0 ∨ p = q1)
 
-/-- Assumption (i) of Section 3.1: the two targets of every `test` are distinct `nop` locations. -/
+/-- Assumption (i) of the normal form: the two targets of every `test` are distinct `nop`
+locations. -/
 def NF (P : Prog Λ) : Prop :=
   ∀ q r q0 q1, P.instr q = .test r q0 q1 →
     q0 ≠ q1 ∧ (∃ p, P.instr q0 = .nop p) ∧ (∃ p, P.instr q1 = .nop p)
@@ -155,7 +156,7 @@ namespace Machine
 
 variable {Q : Type}
 
-/-- Compiling a two-counter machine into a normal-form counter program (Section 3.1). -/
+/-- Compiling a two-counter machine into a normal-form counter program. -/
 def compile (M : Machine Q) : Prog (Loc Q) where
   instr
     | .main q =>
@@ -276,7 +277,7 @@ theorem reaches_main_iff (M : Machine Q) (c : Config Q) (q : Q) :
     obtain ⟨k, hk⟩ := M.exists_run_eq_embed c n
     exact ⟨k, by rw [hk, embed, hn]⟩
 
-/-- Assumption (iii) of Section 3.1: `M.compile` never executes `sub r` when `v_r = 0`. -/
+/-- Assumption (iii) of the normal form: `M.compile` never executes `sub r` when `v_r = 0`. -/
 theorem safe (M : Machine Q) (c : Config Q) (k : ℕ) {r : Fin 2} {next : Loc Q}
     (h : M.compile.instr (M.compile.run (embed c) k).loc = .sub r next) :
     1 ≤ (M.compile.run (embed c) k).val r := by
