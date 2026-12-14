@@ -202,8 +202,8 @@ theorem maxPlusMap_card_le (P : Prog Λ) (v : Var Λ) :
 
 /-! ## The lifted polynomial map `Prog.poly` (degree ≤ 12, coefficients in `{0, 1, 2}`) -/
 
-/-- The lifted integer polynomial map `G` of a counter program `P` (Definitions 4 and 6),
-with the unit `b` at coordinate `none`. -/
+/-- The lifted integer polynomial map `G` of a counter program `P` (the lift of the map of a
+machine), with the unit `b` at coordinate `none`. -/
 noncomputable def poly (P : Prog Λ) (w : Option (Var Λ)) : MvPolynomial (Option (Var Λ)) ℤ :=
   P.maxPlusMap.poly w
 
